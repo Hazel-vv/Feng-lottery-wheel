@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>宝和抽赏司</title>
+
+  <!-- 微信分享卡片（请替换为你的实际图片和域名） -->
+  <meta property="og:title" content="宝和抽赏司" />
+  <meta property="og:description" content="完成十个任务，来抽一份宫廷犒赏吧" />
+  <meta property="og:image" content="https://你的域名/icon.png" />
+  <meta property="og:url" content="https://你的域名/lottery.html" />
+  <meta property="og:type" content="website" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      margin: 0;
+      background: #0d0f13;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    @keyframes unroll {
+      0% { transform: scaleX(0); opacity: 0.5; }
+      100% { transform: scaleX(1); opacity: 1; }
+    }
+    @keyframes fadeIn {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+    .scroll-unroll {
+      animation: unroll 5s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+      transform-origin: center;
+    }
+    .fade-in {
+      animation: fadeIn 1.5s ease forwards;
+    }
+    .wheel-pointer {
+      filter: drop-shadow(0 4px 6px rgba(0,0,0,0.6));
+    }
+    /* 图例高亮效果 */
+    .legend-active {
+      background: rgba(255,255,255,0.08);
+      box-shadow: 0 0 18px rgba(201,170,107,0.7);
+      transform: scale(1.12);
+      transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // ==================== 古风音效引擎 ====================
+    let audioCtx = null;
+    function getAudioContext() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function createReverb(duration = 0.8) {
+      const ctx = getAudioContext();
+      const convolver = ctx.createConvolver();
+      const rate = ctx.sampleRate;
+      const length = rate * duration;
+      const buffer = ctx.createBuffer(2, length, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (rate * 0.15));
+        }
+      }
+      convolver.buffer = buffer;
+      return convolver;
+    }
+
+    function playSound(type) {
+      try {
+        const ctx = getAudioContext();
+        const now = ctx.currentTime;
+
+        if (type === 'click') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(600, now);
+          osc.frequency.exponentialRampToValueAtTime(350, now + 0.04);
+          gain.gain.setValueAtTime(0.35, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+        else if (type === 'spinStart') {
+          const osc1 = ctx.createOscillator();
+          const gain1 = ctx.createGain();
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(1100, now);
+          osc1.frequency.exponentialRampToValueAtTime(700, now + 0.5);
+          gain1.gain.setValueAtTime(0.25, now);
+          gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          const reverb = createReverb(0.7);
+          osc1.connect(gain1).connect(reverb).connect(ctx.destination);
+          osc1.start(now);
+          osc1.stop(now + 0.55);
+
+          const osc2 = ctx.createOscillator();
+          const gain2 = ctx.createGain();
+          osc2.type = 'sine';
+          osc2.frequency.setValueAtTime(1400, now);
+          osc2.frequency.exponentialRampToValueAtTime(900, now + 0.4);
+          gain2.gain.setValueAtTime(0.12, now);
+          gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc2.connect(gain2).connect(reverb).connect(ctx.destination);
+          osc2.start(now + 0.1);
+          osc2.stop(now + 0.55);
+        }
+        else if (type === 'spinEnd') {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(120, now);
+          osc.frequency.exponentialRampToValueAtTime(65, now + 0.25);
+          gain.gain.setValueAtTime(0.5, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          const reverb = createReverb(0.6);
+          osc.connect(gain).connect(reverb).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+        else if (type === 'unroll') {
+          const bufferSize = ctx.sampleRate * 0.4;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.linearRampToValueAtTime(0.03, now + 0.2);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 1800;
+          filter.Q.value = 0.8;
+          const reverb = createReverb(0.5);
+          source.connect(filter).connect(gain).connect(reverb).connect(ctx.destination);
+          source.start(now);
+          source.stop(now + 0.45);
+        }
+      } catch (e) {}
+    }
+
+    // ==================== 数据 ====================
+    const rewardPool = [
+      { id:1, category:'饮食类', title:'煮一碗豪华面条', description:'是一碗热气腾腾、配料很满的快乐。', image:'🍜', probability:1 },
+      { id:2, category:'饮食类', title:'冯大头蒸菜', description:'今日膳房，冯大宝请客。', image:'🥘', probability:1 },
+      { id:3, category:'饮食类', title:'红星牛肉馆', description:'烟火气里，也算一种小型犒赏。', image:'🥩', probability:1 },
+      { id:4, category:'饮食类', title:'清爽的小蛋糕', description:'甜而不腻，适合今日份辛苦。', image:'🍰', probability:1 },
+      { id:5, category:'饮食类', title:'餐厅盲盒AA制', description:'随机餐厅，有点像生活开的盲盒。', image:'🍽️', probability:1 },
+      { id:6, category:'饮食类', title:'盒马VV请客', description:'宫中采买，今日由VV买单。', image:'🛍️', probability:1 },
+      { id:7, category:'休闲自然类', title:'不严肃阅读30分钟', description:'准许暂离功名簿，去小说与漫画里游荡。', image:'📚', probability:1 },
+      { id:8, category:'休闲自然类', title:'高质量电影', description:'奉上一场情绪与光影。', image:'🎬', probability:1 },
+      { id:9, category:'休闲自然类', title:'公园吸氧30分钟', description:'请移步园林，听风经过树叶。', image:'🌿', probability:1 },
+      { id:10, category:'休闲自然类', title:'听鸟叫10分钟', description:'今日无需奋进，只负责发会儿呆。', image:'🕊️', probability:1 },
+      { id:11, category:'休闲自然类', title:'拼豆', description:'一些没什么意义但很可爱的秩序感。', image:'🧩', probability:1 },
+      { id:12, category:'身体照顾类', title:'妙界按摩仪肩颈护理', description:'肩颈辛劳，今日准予卸甲。', image:'💆‍♀️', probability:1 },
+      { id:13, category:'身体照顾类', title:'慢慢涂身体乳', description:'从脖颈到脚踝，认真照顾自己。', image:'🧴✨', probability:1 },
+      { id:14, category:'身体照顾类', title:'面部湿敷5分钟', description:'给脸颊一点VIP待遇。', image:'🧖‍♀️', probability:1 },
+      { id:15, category:'身体照顾类', title:'手部护理', description:'给每天辛苦敲键盘和拿东西的手一点小照顾。', image:'🫶', probability:1 },
+      { id:16, category:'身体照顾类', title:'VV更换四件套', description:'寝宫焕新，今日宜好眠。', image:'🛏️', probability:1 },
+      { id:17, category:'身体照顾类', title:'互相捏肩', description:'互相捏一捏肩，把紧绷的人类模式暂停一下。', image:'🤲', probability:1 },
+      { id:18, category:'身体照顾类', title:'冥想15分钟', description:'把心绪轻轻放回身体。', image:'🧘', probability:1 },
+      { id:19, category:'微成就感奖励', title:'明早多睡15分钟', description:'朕准了。', image:'⏰', probability:1 },
+    ];
+
+    const weightedRandom = (items) => {
+      const total = items.reduce((sum, item) => sum + item.probability, 0);
+      const random = Math.random() * total;
+      let current = 0;
+      for (const item of items) {
+        current += item.probability;
+        if (random <= current) return item;
+      }
+      return items[0];
+    };
+
+    const closingPhrases = [
+      '今日辛劳已记档','请认真领取快乐','所有任务皆已归档',
+      '好好享用这份犒赏','这份赏赐，你值得','辛苦了，这是朕的心意',
+    ];
+
+    const formatRecordTime = (timestamp) => {
+      const date = new Date(timestamp);
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      const hours = date.getHours();
+      const shichenMap = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+      const shichen = shichenMap[Math.floor(((hours + 1) % 24) / 2)];
+      return `${month}月${day}日·${shichen}时`;
+    };
+
+    // ==================== 组件 ====================
+    function LotteryPage() {
+      const [started, setStarted] = useState(false);
+      const [isRolling, setIsRolling] = useState(false);
+      const [rotation, setRotation] = useState(0);
+      const [selectedCategory, setSelectedCategory] = useState('');
+      const [result, setResult] = useState(null);
+      const [history, setHistory] = useState([]);
+      const [phase, setPhase] = useState('idle');
+      const [closingText, setClosingText] = useState('');
+      const [activeLegend, setActiveLegend] = useState(-1);
+
+      // 扇区定义：中心角度严格对应 0°(顶) → 微成就感，90°(右) → 饮食类，180°(底) → 身体照顾，270°(左) → 休闲自然
+      const sectors = [
+        { label: '微成就感', angle: 0,   color: '#3e4a4f', realCategory: '微成就感奖励' },
+        { label: '饮食类',   angle: 90,  color: '#b48b4b', realCategory: '饮食类' },
+        { label: '身体照顾', angle: 180, color: '#8b5a4b', realCategory: '身体照顾类' },
+        { label: '休闲自然', angle: 270, color: '#5a705a', realCategory: '休闲自然类' },
+      ];
+
+      const handleLottery = () => {
+        if (isRolling) return;
+        setIsRolling(true);
+        setResult(null);
+        setActiveLegend(-1);
+        setPhase('category');
+
+        const randomIndex = Math.floor(Math.random() * sectors.length);
+        const chosenSector = sectors[randomIndex];
+        setSelectedCategory(chosenSector.label);
+        const targetAngle = 360 - chosenSector.angle; // 将该扇区中心转到顶部
+        const finalRotation = 360 * 6 + targetAngle;
+        setRotation(finalRotation);
+        playSound('spinStart');
+
+        setTimeout(() => {
+          setPhase('unrolling');
+          setActiveLegend(randomIndex); // 高亮对应图例
+          playSound('spinEnd');
+
+          const realCategory = chosenSector.realCategory;
+          const categoryRewards = rewardPool.filter(item => item.category === realCategory);
+          const prize = weightedRandom(categoryRewards);
+          const phrase = closingPhrases[Math.floor(Math.random() * closingPhrases.length)];
+          setClosingText(phrase);
+
+          setTimeout(() => { playSound('unroll'); }, 200);
+
+          setTimeout(() => {
+            setResult(prize);
+            setPhase('reward');
+            setHistory(prev => [
+              { ...prize, timestamp: Date.now() },
+              ...prev.slice(0, 9)
+            ]);
+            setIsRolling(false);
+          }, 5200);
+        }, 5000);
+      };
+
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4 md:p-8">
+          <div className="max-w-lg w-full rounded-[40px] border border-[#8e7449]/20 bg-[#17191d]/80 backdrop-blur-sm p-6 md:p-10 text-center shadow-2xl">
+            {/* 标题 */}
+            <div className="text-[#c9ab74] tracking-[0.3em] text-sm mb-1">宝和抽赏司</div>
+            <div className="text-[#8e7a55]/50 text-[10px] tracking-[0.3em] mb-8">— 专司任务犒赏之内府 —</div>
+
+            <h1 className="text-3xl md:text-4xl font-black text-[#f3e7c9] leading-[1.4] mb-8">
+              冯大宝又拿下<br/>十个任务了咩？
+            </h1>
+
+            {!started ? (
+              <button
+                onClick={() => { playSound('click'); setStarted(true); }}
+                className="px-10 py-4 rounded-full bg-[#b3915a] hover:bg-[#caa36a] text-[#161616] font-black text-lg transition-all duration-300 shadow-lg shadow-[#b3915a]/20"
+              >
+                当然，奉上抽奖池
+              </button>
+            ) : (
+              <div className="space-y-8">
+                {/* 转盘 + 指针 */}
+                <div className="relative mx-auto w-[280px] h-[280px] md:w-[360px] md:h-[360px]">
+                  <div className="absolute left-1/2 -translate-x-1/2 -top-3 z-20 w-0 h-0 border-l-[14px] border-r-[14px] border-t-[22px] border-l-transparent border-r-transparent border-t-[#c9aa6b] wheel-pointer" />
+                  <div
+                    className="relative w-full h-full rounded-full overflow-hidden border-[10px] md:border-[12px] border-[#b89a63]/20 shadow-[0_0_60px_rgba(0,0,0,0.6)]"
+                    style={{
+                      transform: `rotate(${rotation}deg)`,
+                      transition: 'transform 5s cubic-bezier(0.15,0.8,0.2,1)',
+                      background: `radial-gradient(circle at 30% 30%, rgba(255,255,255,0.05), transparent 40%), conic-gradient(from -45deg,
+                        #3e4a4f 0deg 90deg,
+                        #b48b4b 90deg 180deg,
+                        #8b5a4b 180deg 270deg,
+                        #5a705a 270deg 360deg
+                      )`
+                    }}
+                  >
+                    <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/brushed-alum.png')]" />
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.06),transparent_60%)]" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-[#121418] flex items-center justify-center text-[#d8bf91] text-xl md:text-2xl font-black shadow-inner">
+                        赏
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 图例（转盘下方） */}
+                <div className="flex justify-center gap-4 md:gap-6 flex-wrap">
+                  {sectors.map((s, idx) => (
+                    <div
+                      key={s.label}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs md:text-sm font-medium transition-all duration-300 cursor-default ${
+                        activeLegend === idx ? 'legend-active bg-white/10' : 'bg-transparent'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 md:w-3.5 md:h-3.5 rounded-full inline-block"
+                        style={{ backgroundColor: s.color, border: '1px solid rgba(255,255,255,0.25)' }}
+                      />
+                      <span className="text-[#d4c4a8]">{s.label}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  onClick={handleLottery}
+                  disabled={isRolling}
+                  className="w-full py-4 rounded-2xl bg-[#b3915a] hover:bg-[#caa36a] disabled:opacity-60 disabled:cursor-not-allowed text-[#161616] font-black text-lg transition-all duration-300 shadow-lg shadow-[#b3915a]/20"
+                >
+                  {isRolling ? '司礼监正在取赏...' : '请大宝接旨'}
+                </button>
+
+                {/* 动态展示区 */}
+                <div className="rounded-[32px] border border-[#8e7449]/20 bg-black/20 backdrop-blur-sm p-6 md:p-8 min-h-[280px] flex items-center justify-center text-center">
+                  {phase === 'idle' && (
+                    <div className="text-[#a49a8d] leading-8 text-base md:text-lg">今日奖池已经备好。</div>
+                  )}
+                  {phase === 'category' && (
+                    <div className="fade-in">
+                      <div className="text-[#ccb17a] text-xs md:text-sm tracking-[0.4em] mb-6">奉天承运</div>
+                      <div className="text-2xl md:text-4xl font-black text-[#f4e8cb] leading-[1.6]">
+                        已抽中<br/>
+                        <span className="text-[#e2c893]">{selectedCategory}</span>
+                      </div>
+                    </div>
+                  )}
+                  {phase === 'unrolling' && (
+                    <div className="relative flex items-center justify-center w-full h-full min-h-[240px]">
+                      <div className="flex items-center justify-center w-[260px] h-[280px] md:w-[300px] md:h-[320px] rounded-2xl bg-gradient-to-b from-[#2b241d] to-[#17191d] border border-[#c9ab72]/20 shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden">
+                        <div className="w-[16px] md:w-[18px] h-full bg-gradient-to-r from-[#c8a86b] to-[#8e713e] rounded-l-lg shadow-inner" />
+                        <div className="flex-1 h-full flex items-center justify-center overflow-hidden">
+                          <div className="scroll-unroll bg-[#faf3e6] w-full h-full flex flex-col items-center justify-center px-6 md:px-8 text-[#3e2e23]">
+                            <div className="text-xs md:text-sm tracking-[0.4em] text-[#8e6f4c] mb-4">奉天承运</div>
+                            <div className="text-xl md:text-2xl font-black mb-2">宝和司赏赐卷轴</div>
+                            <div className="text-sm md:text-base text-[#6b5d4f] mt-4">正在缓缓展开，请大宝稍候</div>
+                          </div>
+                        </div>
+                        <div className="w-[16px] md:w-[18px] h-full bg-gradient-to-l from-[#c8a86b] to-[#8e713e] rounded-r-lg shadow-inner" />
+                      </div>
+                    </div>
+                  )}
+                  {phase === 'reward' && result && (
+                    <div className="fade-in space-y-5">
+                      <div className="text-6xl md:text-7xl">{result.image}</div>
+                      <div className="text-[#8f7a55] text-xs md:text-sm tracking-[0.3em]">{result.category}</div>
+                      <div className="text-3xl md:text-4xl font-black text-[#f4e8cb] leading-[1.4]">{result.title}</div>
+                      <div className="text-[#c6bdaf] leading-7 md:leading-8 text-base md:text-lg max-w-[380px] mx-auto">{result.description}</div>
+                      <div className="mt-6 pt-4 border-t border-[#8e7449]/20 text-[#c9aa6b] italic text-lg md:text-xl">“{closingText}”</div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 往期记录 */}
+                <div className="rounded-[32px] border border-[#8e7449]/20 bg-black/20 backdrop-blur-sm p-6 text-left">
+                  <h3 className="text-[#c9ab74] text-xs md:text-sm tracking-[0.3em] mb-4 text-center">宝和司·恩赏录</h3>
+                  {history.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-6 text-[#a49a8d]">
+                      <span className="text-3xl md:text-4xl opacity-30 mb-2">📜</span>
+                      <p className="text-xs md:text-sm tracking-[0.2em]">司礼监暂无赏赐记录</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {history.map((item, index) => (
+                        <div key={index} className="flex items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5">
+                          <span className="text-2xl">{item.image}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[#f3e7c9] font-bold truncate text-sm md:text-base">{item.title}</div>
+                            <div className="text-xs text-[#9b8e7c]">{item.timestamp ? formatRecordTime(item.timestamp) : item.category}</div>
+                            <div className="text-[10px] text-[#c9ab74]/60 mt-0.5 tracking-widest">司礼监记档</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<LotteryPage />);
+  </script>
+</body>
+</html>
